@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B&amp;W Print Batch</title>
+<style>
+  :root {
+    --bg: #15171a;
+    --panel: #1d2025;
+    --panel-2: #24282e;
+    --border: #2c313a;
+    --fg: #e6e8eb;
+    --fg-dim: #9aa3ad;
+    --accent: #6aa9ff;
+    --accent-fg: #0b1220;
+    --ok: #6bd49a;
+    --warn: #f0c674;
+    --err: #ff7474;
+    --shadow: 0 1px 0 rgba(255,255,255,0.03) inset, 0 6px 24px rgba(0,0,0,0.35);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; }
+  body { min-height: 100vh; }
+  main { max-width: 1080px; margin: 0 auto; padding: 22px 22px 64px; }
+  h1 { font-size: 17px; margin: 0; font-weight: 600; letter-spacing: 0.2px; }
+  h1 small { color: var(--fg-dim); font-weight: 400; margin-left: 8px; font-size: 12px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; box-shadow: var(--shadow); margin-bottom: 16px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .row + .row { margin-top: 10px; }
+  .spacer { flex: 1; }
+  button {
+    background: var(--panel-2); color: var(--fg); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer; transition: 0.12s;
+  }
+  button:hover:not(:disabled) { border-color: #3a4150; background: #2a2f37; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; font-weight: 600; }
+  button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+  button.danger { background: #3a2229; color: #ff9b9b; border-color: #5a2a30; }
+  label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg-dim); min-width: 160px; }
+  label.field .val { color: var(--fg); font-variant-numeric: tabular-nums; }
+  input[type=range] { accent-color: var(--accent); width: 100%; }
+  select {
+    background: var(--panel-2); color: var(--fg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 8px; font: inherit;
+  }
+  .banner { background: #2a2517; border: 1px solid #5a4a1f; color: var(--warn);
+    padding: 10px 14px; border-radius: 8px; display: flex; align-items: center; gap: 10px; }
+  .banner button { background: transparent; border-color: #5a4a1f; color: var(--warn); padding: 4px 10px; }
+  .progress-wrap { display: flex; align-items: center; gap: 10px; }
+  .progress { flex: 1; height: 10px; background: var(--panel-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+  .progress > div { height: 100%; width: 0%; background: linear-gradient(90deg, #4682d8, #6aa9ff); transition: width 0.18s; }
+  .progress-label { font-size: 12px; color: var(--fg-dim); min-width: 100px; text-align: right; font-variant-numeric: tabular-nums; }
+  pre.log {
+    background: #0e1013; border: 1px solid var(--border); border-radius: 8px;
+    margin: 0; padding: 10px 12px; font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+    color: var(--fg-dim); max-height: 200px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  }
+  .log .ok { color: var(--ok); }
+  .log .err { color: var(--err); }
+  .log .info { color: var(--accent); }
+  .log .warn { color: var(--warn); }
+  .grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .thumb { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+    overflow: hidden; display: flex; flex-direction: column; }
+  .thumb .img-wrap {
+    height: 140px; display: flex; align-items: center; justify-content: center;
+    background-image:
+      linear-gradient(45deg, #2c313a 25%, transparent 25%),
+      linear-gradient(-45deg, #2c313a 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #2c313a 75%),
+      linear-gradient(-45deg, transparent 75%, #2c313a 75%);
+    background-size: 12px 12px;
+    background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+  }
+  .thumb img { max-width: 100%; max-height: 100%; display: block; }
+  .thumb .meta { font-size: 11px; padding: 6px 8px; color: var(--fg-dim);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; border-top: 1px solid var(--border); }
+  .thumb .meta .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thumb .meta .status { font-variant-numeric: tabular-nums; }
+  .thumb .meta .status.saved { color: var(--ok); }
+  .thumb .meta .status.err { color: var(--err); }
+  .muted { color: var(--fg-dim); font-size: 12px; }
+  .hidden { display: none !important; }
+  hr.sep { border: 0; height: 1px; background: var(--border); margin: 12px 0; }
+</style>
+</head>
+<body>
+<main>
+  <div id="warning-banner" class="banner hidden">
+    <span>⚠︎ First run downloads the background-removal model (~50&nbsp;MB). Cached afterwards.</span>
+    <span class="spacer"></span>
+    <button id="dismiss-warning">Got it</button>
+  </div>
+
+  <div class="panel">
+    <div class="row">
+      <h1>B&amp;W Print Batch <small>background-removal · grayscale · auto-levels · S-curve</small></h1>
+      <span class="spacer"></span>
+      <button id="pick-btn">Pick folder</button>
+      <button id="run-btn" class="primary" disabled>Run batch</button>
+      <button id="save-btn" class="hidden">Save results</button>
+    </div>
+    <hr class="sep">
+    <div class="row">
+      <label class="field" style="flex:1;">
+        <span>Clip low <span class="val" id="clip-low-val">0.5%</span></span>
+        <input type="range" id="clip-low" min="0" max="5" step="0.1" value="0.5">
+      </label>
+      <label class="field" style="flex:1;">
+        <span>Clip high <span class="val" id="clip-high-val">0.5%</span></span>
+        <input type="range" id="clip-high" min="0" max="5" step="0.1" value="0.5">
+      </label>
+      <label class="field" style="flex:1;">
+        <span>S-curve strength <span class="val" id="curve-val">15</span></span>
+        <input type="range" id="curve" min="0" max="30" step="1" value="15">
+      </label>
+      <label class="field" style="flex:1;">
+        <span>Midtone (gamma) <span class="val" id="midtone-val">1.00</span></span>
+        <input type="range" id="midtone" min="0.30" max="3.00" step="0.05" value="1.00">
+      </label>
+      <label class="field" style="min-width:130px;">
+        <span>Background</span>
+        <select id="bg-mode">
+          <option value="white" selected>White</option>
+          <option value="transparent">Transparent</option>
+        </select>
+      </label>
+      <label class="field" style="min-width:110px;">
+        <span>Format</span>
+        <select id="format">
+          <option value="png" selected>PNG</option>
+          <option value="jpg">JPG</option>
+        </select>
+      </label>
+    </div>
+    <hr class="sep">
+    <div class="progress-wrap">
+      <div class="progress"><div id="progress-bar"></div></div>
+      <div class="progress-label" id="progress-label">Idle</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="row" style="margin-bottom:10px;">
+      <strong style="font-size:13px;">Log</strong>
+      <span class="spacer"></span>
+      <span class="muted" id="folder-label">No folder selected</span>
+    </div>
+    <pre class="log" id="log"></pre>
+  </div>
+
+  <div class="panel">
+    <div class="row" style="margin-bottom:10px;">
+      <strong style="font-size:13px;">Results</strong>
+      <span class="spacer"></span>
+      <span class="muted" id="results-count">0</span>
+    </div>
+    <div class="grid" id="results"></div>
+  </div>
+</main>
+
+<script type="module">
+import { removeBackground } from 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.6.0/+esm';
+
+// ---------- DOM ----------
+const $ = (id) => document.getElementById(id);
+const pickBtn = $('pick-btn');
+const runBtn = $('run-btn');
+const saveBtn = $('save-btn');
+const clipLowEl = $('clip-low'), clipHighEl = $('clip-high'), curveEl = $('curve'), midtoneEl = $('midtone');
+const clipLowVal = $('clip-low-val'), clipHighVal = $('clip-high-val'), curveVal = $('curve-val'), midtoneVal = $('midtone-val');
+const bgModeEl = $('bg-mode'), formatEl = $('format');
+const progressBar = $('progress-bar'), progressLabel = $('progress-label');
+const folderLabel = $('folder-label'), resultsCount = $('results-count');
+const logEl = $('log'), resultsEl = $('results');
+const warningBanner = $('warning-banner'), dismissWarning = $('dismiss-warning');
+
+// ---------- Warning banner ----------
+if (!localStorage.getItem('bwprint.warning.dismissed')) warningBanner.classList.remove('hidden');
+dismissWarning.addEventListener('click', () => {
+  localStorage.setItem('bwprint.warning.dismissed', '1');
+  warningBanner.classList.add('hidden');
+});
+
+// ---------- Slider labels ----------
+const fmtPct = (v) => `${(+v).toFixed(1)}%`;
+clipLowEl.addEventListener('input', () => clipLowVal.textContent = fmtPct(clipLowEl.value));
+clipHighEl.addEventListener('input', () => clipHighVal.textContent = fmtPct(clipHighEl.value));
+curveEl.addEventListener('input', () => curveVal.textContent = curveEl.value);
+midtoneEl.addEventListener('input', () => midtoneVal.textContent = (+midtoneEl.value).toFixed(2));
+
+// Live preview: any control change re-applies post-processing to cached cutouts.
+[clipLowEl, clipHighEl, curveEl, midtoneEl, bgModeEl, formatEl].forEach((el) => {
+  el.addEventListener('input', schedulePreview);
+  el.addEventListener('change', schedulePreview);
+});
+
+// ---------- Log ----------
+function log(msg, cls = '') {
+  const line = document.createElement('span');
+  if (cls) line.className = cls;
+  line.textContent = msg + '\n';
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+// ---------- State ----------
+const ACCEPTED = new Set(['jpg', 'jpeg', 'png', 'webp', 'heic', 'bmp']);
+const supportsFS = 'showDirectoryPicker' in window;
+
+let dirHandle = null;          // FS Access API root directory
+let outDirHandle = null;       // FS Access API output subdirectory
+let fallbackFiles = null;      // Array<File> for Safari/Firefox path
+let fallbackOutputs = [];      // [{name, blob}] for ZIP path
+let running = false;
+let cancelRequested = false;
+// Cache of bg-removed cutouts so slider tweaks re-apply only the post-processing
+// (no model re-download, no re-inference). Populated by Run batch.
+let cache = [];                // [{ name, cutoutBlob, thumbEl }]
+// Debounced live-preview state.
+let previewTimer = null;
+let previewInFlight = false;
+let previewQueued = false;
+
+if (!supportsFS) {
+  saveBtn.classList.remove('hidden');
+  saveBtn.disabled = true;
+  log('File System Access API unavailable — using webkitdirectory fallback. Results will be packaged as a ZIP.', 'warn');
+}
+
+// ---------- Pick folder ----------
+pickBtn.addEventListener('click', async () => {
+  try {
+    if (supportsFS) {
+      dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+      outDirHandle = null; // (re)create lazily at run time
+      cache = [];          // discard any previously cached cutouts
+      const files = await collectAcceptedFiles(dirHandle);
+      folderLabel.textContent = `${dirHandle.name}/  ·  ${files.length} image${files.length === 1 ? '' : 's'}`;
+      runBtn.disabled = files.length === 0;
+      log(`Picked folder "${dirHandle.name}" with ${files.length} accepted image(s).`, 'info');
+    } else {
+      // Fallback: hidden input
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.multiple = true;
+      input.webkitdirectory = true;
+      input.addEventListener('change', () => {
+        const all = Array.from(input.files || []);
+        fallbackFiles = all.filter(f => ACCEPTED.has((f.name.split('.').pop() || '').toLowerCase()));
+        const root = all[0]?.webkitRelativePath?.split('/')[0] || 'folder';
+        folderLabel.textContent = `${root}/  ·  ${fallbackFiles.length} image${fallbackFiles.length === 1 ? '' : 's'}`;
+        runBtn.disabled = fallbackFiles.length === 0;
+        cache = []; // discard any previously cached cutouts
+        log(`Picked folder "${root}" with ${fallbackFiles.length} accepted image(s).`, 'info');
+      }, { once: true });
+      input.click();
+    }
+  } catch (err) {
+    if (err && err.name !== 'AbortError') log(`Pick failed: ${err.message}`, 'err');
+  }
+});
+
+// Collect files under a directory handle (top-level only).
+async function collectAcceptedFiles(handle) {
+  const out = [];
+  for await (const [name, h] of handle.entries()) {
+    if (h.kind !== 'file') continue;
+    const ext = (name.split('.').pop() || '').toLowerCase();
+    if (!ACCEPTED.has(ext)) continue;
+    out.push({ name, handle: h });
+  }
+  // Sort by filename for predictable order.
+  out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  return out;
+}
+
+// ---------- Run / Cancel ----------
+runBtn.addEventListener('click', async () => {
+  if (running) { cancelRequested = true; runBtn.textContent = 'Cancelling…'; runBtn.disabled = true; return; }
+  running = true;
+  cancelRequested = false;
+  runBtn.textContent = 'Cancel';
+  runBtn.classList.remove('primary');
+  runBtn.classList.add('danger');
+  pickBtn.disabled = true;
+  saveBtn.disabled = true;
+  resultsEl.innerHTML = '';
+  fallbackOutputs = [];
+  cache = [];
+  resultsCount.textContent = '0';
+  try { await runBatch(); }
+  catch (err) { log(`Batch failed: ${err.message}`, 'err'); }
+  finally {
+    running = false;
+    cancelRequested = false;
+    runBtn.textContent = 'Run batch';
+    runBtn.classList.add('primary');
+    runBtn.classList.remove('danger');
+    runBtn.disabled = false;
+    pickBtn.disabled = false;
+    if (!supportsFS) saveBtn.disabled = fallbackOutputs.length === 0;
+  }
+});
+
+// ---------- Save results (fallback only) ----------
+saveBtn.addEventListener('click', async () => {
+  if (supportsFS || fallbackOutputs.length === 0) return;
+  saveBtn.disabled = true;
+  log(`Packaging ${fallbackOutputs.length} file(s) into a ZIP…`, 'info');
+  try {
+    const { default: JSZip } = await import('https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm');
+    const zip = new JSZip();
+    const folder = zip.folder('bw-print-output');
+    for (const { name, blob } of fallbackOutputs) folder.file(name, blob);
+    const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+    const url = URL.createObjectURL(zipBlob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'bw-print-output.zip';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    log('ZIP downloaded.', 'ok');
+  } catch (err) {
+    log(`ZIP failed: ${err.message}`, 'err');
+  } finally {
+    saveBtn.disabled = false;
+  }
+});
+
+// ---------- Main batch loop ----------
+async function runBatch() {
+  const settings = readSettings();
+  const queue = supportsFS
+    ? await collectAcceptedFiles(dirHandle)
+    : fallbackFiles.map(f => ({ name: f.name, file: f }));
+
+  if (queue.length === 0) { log('No accepted images.', 'warn'); return; }
+
+  // Output dir (FS path only).
+  if (supportsFS) {
+    try { outDirHandle = await dirHandle.getDirectoryHandle('bw-print-output', { create: true }); }
+    catch (err) { log(`Could not create output dir: ${err.message}`, 'err'); return; }
+  }
+
+  setProgress(0, queue.length, 'Starting…');
+
+  let modelDownloaded = false;
+  const onModelProgress = (key, current, total) => {
+    if (typeof key !== 'string') return;
+    if (key.startsWith('fetch:') && total > 0) {
+      const pct = Math.min(100, (current / total) * 100);
+      progressLabel.textContent = `Loading model ${Math.round(pct)}%`;
+      progressBar.style.width = `${pct}%`;
+      if (!modelDownloaded && current >= total) {
+        modelDownloaded = true;
+        log('Model loaded.', 'ok');
+      }
+    }
+  };
+
+  for (let i = 0; i < queue.length; i++) {
+    if (cancelRequested) { log('Cancelled.', 'warn'); break; }
+    const item = queue[i];
+    setProgress(i, queue.length, `${i + 1} / ${queue.length} · ${item.name}`);
+    const card = appendThumb(item.name);
+    try {
+      const fileBlob = supportsFS ? await (await item.handle.getFile()) : item.file;
+      log(`▶ ${item.name}`, 'info');
+
+      // Step 1: bg removal. Cache the cutout so slider tweaks can re-render without re-running this step.
+      const cutoutBlob = await removeBackground(fileBlob, {
+        output: { format: 'image/png' },
+        progress: onModelProgress,
+        debug: false,
+      });
+      const cachedItem = { name: item.name, cutoutBlob, thumbEl: card };
+      cache.push(cachedItem);
+
+      // Steps 2–6: composite + grayscale + auto-levels + gamma + S-curve + encode + write.
+      const { outName, outBlob } = await processCachedItem(cachedItem, settings);
+      if (!supportsFS) fallbackOutputs.push({ name: outName, blob: outBlob });
+
+      updateThumb(card, outBlob, outName, 'saved');
+      log(`✓ ${outName}`, 'ok');
+    } catch (err) {
+      updateThumb(card, null, item.name, 'err');
+      log(`✗ ${item.name}: ${err.message || err}`, 'err');
+    }
+  }
+
+  setProgress(queue.length, queue.length, cancelRequested ? 'Cancelled' : 'Done');
+  resultsCount.textContent = String(resultsEl.children.length);
+}
+
+function readSettings() {
+  return {
+    clipLow: parseFloat(clipLowEl.value),
+    clipHigh: parseFloat(clipHighEl.value),
+    curve: parseFloat(curveEl.value),
+    midtone: parseFloat(midtoneEl.value), // gamma; 1.0 = neutral, >1 darker midtones
+    bgMode: bgModeEl.value,               // 'white' | 'transparent'
+    format: formatEl.value,               // 'png' | 'jpg'
+  };
+}
+
+// Process one cached cutout with the given settings, write to disk (FS path) or
+// return the blob (caller handles fallback stash). Used by both Run batch and live preview.
+async function processCachedItem(item, settings) {
+  const bitmap = await createImageBitmap(item.cutoutBlob);
+  const processed = processImage(bitmap, settings);
+  bitmap.close();
+  const outName = renameForOutput(item.name, settings.format);
+  const mime = settings.format === 'jpg' ? 'image/jpeg' : 'image/png';
+  const quality = settings.format === 'jpg' ? 0.95 : undefined;
+  const outBlob = await processed.convertToBlob({ type: mime, ...(quality !== undefined ? { quality } : {}) });
+  if (supportsFS && outDirHandle) {
+    const fh = await outDirHandle.getFileHandle(outName, { create: true });
+    const ws = await fh.createWritable();
+    await ws.write(outBlob);
+    await ws.close();
+  }
+  return { outName, outBlob };
+}
+
+// Re-process every cached item with current settings. Updates thumbnails and outputs
+// (FS path overwrites files; ZIP path rebuilds the in-memory output list).
+async function reprocessFromCache() {
+  if (cache.length === 0) return;
+  const settings = readSettings();
+  if (!supportsFS) fallbackOutputs = [];
+  setProgress(0, cache.length, 'Updating preview…');
+  for (let i = 0; i < cache.length; i++) {
+    const item = cache[i];
+    try {
+      const { outName, outBlob } = await processCachedItem(item, settings);
+      if (!supportsFS) fallbackOutputs.push({ name: outName, blob: outBlob });
+      updateThumb(item.thumbEl, outBlob, outName, 'saved');
+    } catch (err) {
+      log(`Preview failed for ${item.name}: ${err.message || err}`, 'err');
+    }
+    setProgress(i + 1, cache.length, `${i + 1} / ${cache.length}`);
+  }
+  setProgress(cache.length, cache.length, 'Done');
+  if (!supportsFS) saveBtn.disabled = fallbackOutputs.length === 0;
+}
+
+// Debounced trigger from slider/dropdown inputs.
+function schedulePreview() {
+  if (running) return;          // a fresh Run batch is in flight; don't compete
+  if (cache.length === 0) return; // nothing to preview yet
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(async () => {
+    if (previewInFlight) { previewQueued = true; return; }
+    previewInFlight = true;
+    try { await reprocessFromCache(); }
+    catch (err) { log(`Preview error: ${err.message || err}`, 'err'); }
+    finally {
+      previewInFlight = false;
+      if (previewQueued) { previewQueued = false; schedulePreview(); }
+    }
+  }, 180);
+}
+
+function setProgress(done, total, label) {
+  const pct = total ? (done / total) * 100 : 0;
+  progressBar.style.width = `${pct}%`;
+  progressLabel.textContent = label || `${done} / ${total}`;
+}
+
+function renameForOutput(name, fmt) {
+  const dot = name.lastIndexOf('.');
+  const base = dot >= 0 ? name.slice(0, dot) : name;
+  return `${base}-bw.${fmt === 'jpg' ? 'jpg' : 'png'}`;
+}
+
+// ---------- Thumbnails ----------
+function appendThumb(name) {
+  const el = document.createElement('div');
+  el.className = 'thumb';
+  el.innerHTML = `
+    <div class="img-wrap"><span class="muted">…</span></div>
+    <div class="meta"><span class="name" title="${escapeHtml(name)}">${escapeHtml(name)}</span><span class="status">…</span></div>`;
+  resultsEl.appendChild(el);
+  resultsCount.textContent = String(resultsEl.children.length);
+  return el;
+}
+function updateThumb(el, blob, name, status) {
+  const wrap = el.querySelector('.img-wrap');
+  const statusEl = el.querySelector('.status');
+  const nameEl = el.querySelector('.name');
+  nameEl.textContent = name;
+  nameEl.title = name;
+  if (blob) {
+    wrap.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = URL.createObjectURL(blob);
+    img.onload = () => setTimeout(() => URL.revokeObjectURL(img.src), 60_000); // hold for a minute so users can right-click
+    wrap.appendChild(img);
+  } else {
+    wrap.innerHTML = '<span class="muted">error</span>';
+  }
+  statusEl.textContent = status === 'saved' ? '✓' : status === 'err' ? '✗' : '';
+  statusEl.classList.toggle('saved', status === 'saved');
+  statusEl.classList.toggle('err', status === 'err');
+}
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ---------- Image processing (the actual pipeline) ----------
+function processImage(bitmap, settings) {
+  const w = bitmap.width, h = bitmap.height;
+  const canvas = new OffscreenCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(bitmap, 0, 0);
+
+  const img = ctx.getImageData(0, 0, w, h);
+  const data = img.data;
+  const n = w * h;
+  const hist = new Uint32Array(256);
+  const transparent = settings.bgMode === 'transparent';
+  let counted = 0;
+
+  // Pass 1: composite onto white (if needed) + Rec.709 grayscale into R=G=B + histogram.
+  for (let i = 0; i < n; i++) {
+    const p = i * 4;
+    let r = data[p], g = data[p + 1], b = data[p + 2], a = data[p + 3];
+    if (transparent) {
+      if (a === 0) continue;            // skip background pixels entirely
+      // partial alpha: still gets a luma reading from its RGB
+    } else {
+      if (a !== 255) {
+        const af = a / 255;
+        r = Math.round(r * af + 255 * (1 - af));
+        g = Math.round(g * af + 255 * (1 - af));
+        b = Math.round(b * af + 255 * (1 - af));
+        a = 255;
+      }
+    }
+    const y = (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.5) | 0;
+    data[p] = data[p + 1] = data[p + 2] = y;
+    data[p + 3] = a;
+    hist[y]++;
+    counted++;
+  }
+
+  // Compute clip points from histogram.
+  let inLow = 0, inHigh = 255;
+  if (counted > 0) {
+    const lowTarget = counted * (settings.clipLow / 100);
+    const highTarget = counted * (settings.clipHigh / 100);
+    let acc = 0;
+    for (let v = 0; v < 256; v++) {
+      acc += hist[v];
+      if (acc > lowTarget) { inLow = v; break; }
+    }
+    acc = 0;
+    for (let v = 255; v >= 0; v--) {
+      acc += hist[v];
+      if (acc > highTarget) { inHigh = v; break; }
+    }
+    if (inHigh <= inLow) { inLow = 0; inHigh = 255; }
+  }
+
+  // Build LUT: stretch → optional gamma (midtone) → optional sigmoid S-curve.
+  // gamma > 1 darkens midtones, < 1 brightens. 1.0 is neutral and skipped.
+  const gamma = settings.midtone;
+  const useGamma = Math.abs(gamma - 1.0) > 1e-4;
+  const k = settings.curve;
+  const useCurve = k > 0;
+  const sig = (x) => 1 / (1 + Math.exp(-k * (x - 0.5)));
+  const sigA = useCurve ? sig(0) : 0;
+  const sigB = useCurve ? sig(1) : 1;
+  const sigSpan = sigB - sigA || 1;
+  const lut = new Uint8ClampedArray(256);
+  const inSpan = inHigh - inLow;
+  for (let v = 0; v < 256; v++) {
+    let x = (v - inLow) / inSpan;
+    if (x < 0) x = 0; else if (x > 1) x = 1;
+    if (useGamma) x = Math.pow(x, gamma);
+    if (useCurve) x = (sig(x) - sigA) / sigSpan;
+    lut[v] = (x * 255 + 0.5) | 0;
+  }
+
+  // Pass 2: apply LUT (skip fully transparent pixels in transparent mode).
+  for (let i = 0; i < n; i++) {
+    const p = i * 4;
+    if (transparent && data[p + 3] === 0) continue;
+    const out = lut[data[p]];
+    data[p] = data[p + 1] = data[p + 2] = out;
+  }
+
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+</script>
+</body>
+</html>
